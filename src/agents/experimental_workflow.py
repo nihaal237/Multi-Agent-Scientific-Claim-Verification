@@ -34,9 +34,11 @@ class ExperimentalVerifier(Verifier):
 
         self.hybrid = HybridRetriever()
 
-        self.tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+        model_source = self.cfg.get("scientific_model_path", MODEL_NAME)
+
+        self.tokenizer = AutoTokenizer.from_pretrained(model_source)
         self.scientific_model = (
-            AutoModelForSequenceClassification.from_pretrained(MODEL_NAME)
+            AutoModelForSequenceClassification.from_pretrained(model_source)
         )
         self.scientific_model.eval()
 
