@@ -1,4 +1,4 @@
-﻿"""Experimental scientific claim verification workflow."""
+"""Experimental scientific claim verification workflow."""
 
 from collections import Counter
 from pathlib import Path
@@ -9,6 +9,7 @@ import yaml
 from langgraph.graph import StateGraph, END
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
+from src.agents.sufficiency_policy import apply_sufficiency_policy
 from src.agents.workflow import State, Verifier
 from src.retrieval.bm25 import BM25Retriever
 from src.retrieval.hybrid import HybridRetriever
@@ -119,7 +120,12 @@ class ExperimentalVerifier(Verifier):
     def verify(self, state):
         evidence = state["evidence"]
 
-        if not evidence:
+        sufficiency = apply_sufficiency_policy(
+            verdict="SUPPORT",
+            evidence=evidence,
+        )
+
+        if sufficiency["abstained"]:
             return {
                 "verdict": "INSUFFICIENT EVIDENCE",
                 "confidence": 0.0,
@@ -181,6 +187,8 @@ class ExperimentalVerifier(Verifier):
                 "claim": state["claim"],
                 "verdict": state["verdict"],
                 "confidence": state["confidence"],
+                "vote_agreement": state["confidence"],
+                "confidence_type": "weighted_vote_agreement",
                 "evidence": state["evidence"],
                 "paper_ids": [
                     str(paper["doc_id"])
@@ -189,7 +197,9 @@ class ExperimentalVerifier(Verifier):
                 "retry_count": 0,
                 "explanation": (
                     "Verdict is based on rank-weighted scientific "
-                    "evidence predictions, not scientific consensus."
+                    "evidence predictions, not scientific consensus. "
+                    "Confidence is weighted vote agreement, not a "
+                    "calibrated probability of correctness."
                 ),
             }
         }
