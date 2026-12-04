@@ -554,3 +554,156 @@ Team members:
 
 - Nihaal Durrani (23I-0831)
 - Roshni Waheed (23L-0919)
+
+---
+
+## Improved Scientific Claim Verification (Phase 1 Extension)
+
+### Overview
+
+This project includes an improved multi-agent scientific claim verification pipeline built on top of the original Phase 1 system.
+
+The original baseline and agent-based implementations remain available for reproducibility and comparison. The improved implementation is provided through `ExperimentalVerifier` in `src/agents/experimental_workflow.py`.
+
+The improved pipeline uses a five-stage LangGraph workflow:
+
+1. Analyze the scientific claim.
+2. Retrieve relevant scientific evidence using hybrid retrieval.
+3. Rerank and select evidence sentences.
+4. Verify claim-evidence relationships using a scientific-domain NLI model.
+5. Aggregate evidence decisions and generate a verification report.
+
+The scientific NLI model predicts support, contradiction, or insufficient evidence at the claim-evidence level. The final verdict uses relevance-weighted evidence voting and a conservative evidence-sufficiency safeguard.
+
+### Models and Components
+
+| Component | Implementation |
+| --- | --- |
+| Workflow orchestration | LangGraph |
+| Evidence retrieval | Hybrid retrieval with a local Qdrant index |
+| Sentence embeddings | `sentence-transformers/all-MiniLM-L6-v2` |
+| Sentence reranking | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
+| Scientific claim verification | `rishhh/verisci-claim-verifier-sentence-nli-refute` |
+| Experiment tracking and model registry | MLflow hosted on DagsHub |
+| Data and pipeline versioning | DVC |
+
+The registered model bundle includes the necessary model artifacts, configuration, and retrieval index for independent inference.
+
+### Evaluation Methodology
+
+Evaluation uses annotated claims from the SciFact development set.
+
+The 188 eligible claims were divided into:
+
+- **131 tuning claims** for development and model selection.
+- **57 reserved claims** for final comparison.
+
+Claims without evidence annotations are not automatically treated as true insufficient-evidence examples. This distinction is important because missing annotations do not establish that a claim is unsupported by the underlying corpus.
+
+The original and improved pipelines were compared on the same reserved claims.
+
+### Reserved-Set Results
+
+| Metric | Original Agent | Improved Agent |
+| --- | ---: | ---: |
+| Verdict accuracy | 43.86% | **75.44%** |
+| Verdict macro-F1 | 54.27% | **73.04%** |
+| Evidence F1 | 27.77% | **32.48%** |
+| Joint correctness | 35.09% | **57.89%** |
+| Mean latency per claim | 11.66 s | 13.78 s |
+
+**Important:** These results correspond to the evaluated configuration before the final conservative evidence-sufficiency safeguard was introduced. They must not be interpreted as a separately measured post-safeguard benchmark.
+
+The improved verifier achieved higher verdict accuracy, macro-F1, evidence F1, and joint correctness on the reserved set, with a modest increase in average inference latency.
+
+These are development-set comparisons, not results on the official SciFact test set.
+
+### Evidence Sufficiency and Limitations
+
+A conservative relevance safeguard is implemented in `src/agents/sufficiency_policy.py`.
+
+The safeguard is intended to avoid returning a confident support or contradiction verdict when all retrieved evidence is clearly irrelevant.
+
+Known limitations include:
+
+- Reliable detection of truly unsupported or insufficient-evidence claims remains unresolved.
+- The conservative safeguard does not catch all unsupported-claim cases.
+- The reported confidence is **weighted evidence-vote agreement**, not a calibrated probability that the verdict is correct.
+- The reported accuracy and F1 scores are based on annotated support/contradiction cases, not a validated three-class benchmark.
+- Performance may differ on other scientific domains, datasets, or evidence corpora.
+
+These limitations should be considered when interpreting model predictions.
+
+### Reproducibility
+
+The repository preserves the original baseline pipeline, improved verifier, evaluation scripts, and model registration code.
+
+Key files:
+
+| File | Purpose |
+| --- | --- |
+| `src/agents/workflow.py` | Original baseline and agent verifier |
+| `src/agents/experimental_workflow.py` | Improved verifier implementation |
+| `src/agents/sufficiency_policy.py` | Conservative evidence-sufficiency safeguard |
+| `src/evaluation/evaluate_end_to_end.py` | End-to-end evaluation entry point |
+| `scripts/evaluate_experimental_agent.py` | Improved verifier evaluation |
+| `scripts/evaluate_experimental_reserved.py` | Reserved-set evaluation |
+| `scripts/evaluate_evidence_sufficiency.py` | Evidence-sufficiency analysis |
+| `scripts/log_improved_mlflow.py` | Log improved evaluation results to MLflow |
+| `scripts/register_improved_pipeline.py` | Package and register the improved verifier |
+| `scripts/test_improved_bundle.py` | Test the local packaged pipeline |
+| `scripts/test_mlflow_serialization.py` | Verify local MLflow serialization and loading |
+| `tests/test_sufficiency_policy.py` | Sufficiency-policy regression tests |
+
+The standard evaluation entry point supports these modes:
+
+```powershell
+python -m src.evaluation.evaluate_end_to_end --mode baseline
+python -m src.evaluation.evaluate_end_to_end --mode agent
+python -m src.evaluation.evaluate_end_to_end --mode improved
+```
+
+These commands run evaluations and may be computationally expensive. They are not required for ordinary inference.
+
+Historical DVC stages remain unchanged so that earlier baseline evaluations are preserved. Because those stages depend on `src/agents`, DVC may report changed dependencies when the improved agent files are added.
+
+### MLflow and DagsHub Registration
+
+The improved system is registered in the remote MLflow Model Registry.
+
+| Property | Value |
+| --- | --- |
+| Registered model | `ScientificClaimVerifier` |
+| Registered version | **4** |
+| Registry stage | Staging |
+| Tracking platform | DagsHub MLflow |
+| Model URI | `models:/ScientificClaimVerifier/4` |
+| Registration run | `1c8954347fc14268ab9cc8f0d645ae82` |
+| Evaluation run | `eef62fdd85514a14b3f3a203bb5527b7` |
+
+Registration run:
+
+https://dagshub.com/nihaal237/Multi-Agent-Scientific-Claim-Verification.mlflow/#/experiments/0/runs/1c8954347fc14268ab9cc8f0d645ae82
+
+Evaluation run:
+
+https://dagshub.com/nihaal237/Multi-Agent-Scientific-Claim-Verification.mlflow/#/experiments/0/runs/eef62fdd85514a14b3f3a203bb5527b7
+
+The registered Version 4 was successfully downloaded from DagsHub, loaded through `mlflow.pyfunc.load_model`, and tested with an independent prediction.
+
+The inference test returned:
+
+```text
+verdict: SUPPORT
+confidence: 1.0
+confidence_type: weighted_vote_agreement
+```
+
+This establishes that the registered artifact can be loaded and used for inference. It does not constitute an additional benchmark of predictive accuracy.
+
+Version 4 is the release artifact for the completed improved Phase 1 implementation. Re-registration is necessary only if the model bundle or inference behavior changes.
+
+### Next Phase
+
+Deliverable 2 will build a deployable application around the verified pipeline, including FastAPI inference, Docker packaging, CI/CD, a user interface, monitoring, and deployment.
+
