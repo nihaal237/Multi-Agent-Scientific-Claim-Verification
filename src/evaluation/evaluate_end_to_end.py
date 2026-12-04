@@ -5,13 +5,18 @@ from pathlib import Path
 from statistics import mean
 from sklearn.metrics import f1_score
 from src.agents.workflow import Verifier
+from src.agents.experimental_workflow import ExperimentalVerifier
 
 def evaluate(mode, limit):
     claims = [json.loads(x) for x in Path('data/processed/claims_dev.jsonl').read_text(encoding='utf-8').splitlines() if x.strip()]
     # Only labeled claims: absence of annotations is NOT an explicit negative label.
     claims = [c for c in claims if c.get('evidence')]
     claims = sorted(claims, key=lambda c: str(c['id']))[:limit]
-    verifier = Verifier(mode)
+    verifier = (
+        ExperimentalVerifier()
+        if mode == "improved"
+        else Verifier(mode)
+    )
     rows = []
     try:
         for claim in claims:
@@ -39,7 +44,11 @@ def evaluate(mode, limit):
     y_pred = [r['pred_label'] for r in rows]
     metrics = {'examples': len(rows), 'excluded_ambiguous': len(claims)-len(rows), 'recall_at_5': mean(r['recall_at_5'] for r in rows), 'recall_at_10': mean(r['recall_at_10'] for r in rows), 'evidence_precision': mean(r['evidence_precision'] for r in rows), 'evidence_recall': mean(r['evidence_recall'] for r in rows), 'evidence_f1': mean(r['evidence_f1'] for r in rows), 'label_macro_f1': f1_score(y_true, y_pred, labels=['SUPPORT','CONTRADICT'], average='macro', zero_division=0), 'joint_correctness': mean(r['joint_correct'] for r in rows), 'mean_latency_seconds': mean(r['latency_seconds'] for r in rows), 'mean_tool_calls': mean(r['tool_calls'] for r in rows), 'total_llm_tokens': sum(r['llm_tokens'] for r in rows)}
     Path('reports').mkdir(exist_ok=True)
-    output_name = "bm25_nli" if mode == "baseline" else "agent"
+    output_name = (
+        "bm25_nli" if mode == "baseline"
+        else "agent" if mode == "agent"
+        else "improved_agent"
+    )
     Path(f"reports/{output_name}_end_to_end_metrics.json").write_text(
         json.dumps(metrics, indent=2)
     )
@@ -49,7 +58,7 @@ def evaluate(mode, limit):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--mode', choices=['baseline','agent'], required=True)
+    parser.add_argument('--mode', choices=['baseline','agent','improved'], required=True)
     parser.add_argument(
         '--limit',
         type=int,
