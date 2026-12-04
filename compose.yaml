@@ -1,0 +1,33 @@
+services:
+  verifier-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: scientific-verifier-api:dev
+    ports:
+      - "127.0.0.1:8001:8000"
+    env_file:
+      - .env
+    environment:
+      MODEL_NAME: ScientificClaimVerifier
+      MODEL_VERSION: "4"
+      MODEL_CACHE_DIR: /model-cache/mlflow-v4
+      HF_HOME: /model-cache/huggingface
+      TOKENIZERS_PARALLELISM: "false"
+      OMP_NUM_THREADS: "2"
+    volumes:
+      - verifier_model_cache:/model-cache
+    init: true
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  verifier_model_cache:
