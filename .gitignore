@@ -28,3 +28,6 @@ __pycache__/
 # DVC cache
 .dvc/cache/
 .dvc/tmp/
+.venv-mlflow/
+
+mlflow.db

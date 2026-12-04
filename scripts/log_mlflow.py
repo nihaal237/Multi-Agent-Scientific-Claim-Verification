@@ -39,11 +39,14 @@ mlflow.set_experiment(
     os.getenv("MLFLOW_EXPERIMENT_NAME", "scientific-claim-verification")
 )
 
-metrics_file = Path(f"reports/{args.mode}_end_to_end_metrics.json")
-predictions_file = Path(f"reports/{args.mode}_predictions.json")
+prefix = "bm25_nli" if args.mode == "baseline" else "agent"
+
+metrics_file = Path(f"reports/{prefix}_end_to_end_metrics.json")
+predictions_file = Path(f"reports/{prefix}_predictions.json")
+
 config_file = Path("configs/verification.yaml")
 
-for path in (metrics_file, predictions_file, config_file):
+for path in (metrics_file, config_file):
     if not path.is_file():
         raise FileNotFoundError(f"Required artifact missing: {path}")
 
@@ -97,7 +100,8 @@ with mlflow.start_run(run_name=f"{args.mode}-dev-188") as run:
     mlflow.log_metrics(numeric_metrics)
 
     mlflow.log_artifact(str(metrics_file), artifact_path="evaluation")
-    mlflow.log_artifact(str(predictions_file), artifact_path="predictions")
+    if predictions_file.is_file():
+     mlflow.log_artifact(str(predictions_file), artifact_path="predictions")
     mlflow.log_artifact(str(config_file), artifact_path="configuration")
 
     print("Successfully logged MLflow run")

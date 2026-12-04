@@ -52,28 +52,19 @@ class ScientificClaimPipeline(mlflow.pyfunc.PythonModel):
             cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
             cfg[key] = context.artifacts[artifact_key]
             cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
-        import sys
 
-        code_root = Path(__file__).resolve().parent.parent
-
-        if str(code_root) not in sys.path:
-            sys.path.insert(0, str(code_root))   
         from src.agents.workflow import Verifier
         with in_directory(self.root):
             self.verifier = Verifier(mode="agent")
 
     def close(self):
         if getattr(self, "verifier", None) is not None:
-            # Release the Qdrant database lock before removing files.
-            retriever = getattr(self.verifier, "retriever", None)
-
-            if retriever is not None:
-                qdrant = getattr(retriever, "qdrant", None)
-                if qdrant is not None:
-                    qdrant.close()
+            self.verifier.close()
+            self.verifier = None
 
         if getattr(self, "_workspace", None) is not None:
             self._workspace.cleanup()
+            self._workspace = None
 
     def predict(self, context, model_input, params=None):
         if isinstance(model_input, pd.DataFrame):
@@ -193,7 +184,7 @@ def main():
                 name="scientific_claim_pipeline",
                 python_model=ScientificClaimPipeline(),
                 artifacts=artifacts,
-                code_paths=[str(code_root)],
+                code_paths=[str(code_root/"src")],
                 pip_requirements=[
                     "mlflow>=3,<4", "pandas>=2,<3", "PyYAML>=6,<7",
                     "torch>=2.2,<3", "transformers>=4.40,<5",
