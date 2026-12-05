@@ -1,0 +1,4 @@
+verisci-mlops-demo.duckdns.org {
+    encode gzip
+    reverse_proxy verifier-react:8080
+}
