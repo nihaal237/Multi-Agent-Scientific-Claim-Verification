@@ -151,4 +151,3 @@ jobs:
           tags: |
             ${{ env.IMAGE_NAME }}:dev
             ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
-
