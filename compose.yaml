@@ -30,21 +30,6 @@ services:
       start_period: 60s
 
 
-  verifier-ui:
-    build:
-      context: .
-      dockerfile: Dockerfile.ui
-    image: scientific-verifier-ui:dev
-    ports:
-      - "127.0.0.1:8501:8501"
-    environment:
-      API_URL: http://verifier-api:8000
-    depends_on:
-      verifier-api:
-        condition: service_healthy
-    restart: unless-stopped
-
-
   prometheus:
     image: prom/prometheus:v3.5.1
     ports:
@@ -91,8 +76,25 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER_required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD_required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB_required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
 volumes:
   verifier_model_cache:
 
   prometheus_data:
   grafana_data:
+  postgres_data:

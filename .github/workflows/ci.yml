@@ -1,4 +1,4 @@
-﻿name: Scientific Verifier CI
+name: Scientific Verifier CI
 
 on:
   push:
@@ -152,64 +152,3 @@ jobs:
             ${{ env.IMAGE_NAME }}:dev
             ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
 
-  test-ui:
-    name: Test VeriSci web interface
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - name: Build Streamlit Docker image
-        run: |
-          docker build \
-            -f Dockerfile.ui \
-            -t verisci-ui:ci .
-
-      - name: Check UI Python syntax
-        run: |
-          docker run --rm verisci-ui:ci \
-            python -m py_compile ui/app.py
-
-      - name: Start Streamlit container
-        run: |
-          docker run -d \
-            --name verisci-ui-ci \
-            -p 127.0.0.1:18501:8501 \
-            -e API_URL=http://127.0.0.1:18001 \
-            verisci-ui:ci
-
-      - name: Verify Streamlit health
-        run: |
-          python3 - <<'PY'
-          import time
-          import urllib.request
-
-          url = "http://127.0.0.1:18501/_stcore/health"
-
-          for attempt in range(60):
-              try:
-                  with urllib.request.urlopen(url, timeout=5) as r:
-                      body = r.read().decode()
-                      assert r.status == 200
-                      assert body.strip().lower() == "ok"
-                  print("PASS: VeriSci UI container is healthy")
-                  break
-              except (OSError, AssertionError):
-                  time.sleep(2)
-          else:
-              raise RuntimeError("Streamlit UI did not become healthy")
-          PY
-
-      - name: Print UI logs
-        if: always()
-        run: |
-          docker logs verisci-ui-ci 2>&1 || true
-
-      - name: Stop UI container
-        if: always()
-        run: |
-          docker rm -f verisci-ui-ci 2>/dev/null || true
