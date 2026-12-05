@@ -1,0 +1,80 @@
+﻿name: VeriSci React CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/deliverable-2
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  react-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build React application
+        working-directory: frontend
+        run: npm run build
+
+      - name: Validate built frontend
+        run: |
+          test -s frontend/dist/index.html
+          test -s frontend/dist/claims.json
+
+      - name: Build production Docker image
+        run: docker build -f Dockerfile.react -t verisci-react:ci .
+
+      - name: Inspect Docker image
+        run: |
+          docker run --rm --entrypoint sh verisci-react:ci \
+            -c 'test -s /usr/share/nginx/html/index.html && test -s /usr/share/nginx/html/claims.json'
+
+  publish-react:
+    needs: react-build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Log in to GHCR
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+
+      - name: Build and publish React image
+        env:
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          IMAGE="ghcr.io/${REPOSITORY,,}-react"
+          docker build -f Dockerfile.react -t "$IMAGE:sha-$SHA" -t "$IMAGE:dev" .
+          docker push "$IMAGE:sha-$SHA"
+          docker push "$IMAGE:dev"

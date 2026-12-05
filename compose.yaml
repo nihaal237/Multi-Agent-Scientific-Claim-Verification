@@ -78,6 +78,19 @@ services:
       - prometheus
     restart: unless-stopped
 
+
+  verifier-react:
+    build:
+      context: .
+      dockerfile: Dockerfile.react
+    image: verisci-react:dev
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      verifier-api:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   verifier_model_cache:
 
