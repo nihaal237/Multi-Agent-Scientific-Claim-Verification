@@ -1,0 +1,153 @@
+name: Scientific Verifier CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/deliverable-2
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    name: Test API and Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build CPU inference image
+        run: |
+          docker build \
+            --progress=plain \
+            -t scientific-verifier-api:ci .
+
+      - name: Run API and sufficiency tests
+        run: |
+          docker run --rm \
+            --user 0 \
+            --mount "type=bind,source=${PWD}/tests,target=/app/tests,readonly" \
+            scientific-verifier-api:ci \
+            sh -c '
+              python -m pip install --no-cache-dir pytest==9.2.0 &&
+              python -m pytest \
+                tests/test_api.py \
+                tests/test_sufficiency_policy.py -q
+            '
+
+      - name: Check Python dependencies
+        run: |
+          docker run --rm scientific-verifier-api:ci \
+            python -m pip check
+
+      - name: Start API container
+        run: |
+          docker run -d \
+            --name scientific-verifier-ci \
+            -p 127.0.0.1:18001:8000 \
+            scientific-verifier-api:ci
+
+      - name: Verify API health and model metadata
+        run: |
+          python3 - <<'PY'
+          import json
+          import time
+          import urllib.error
+          import urllib.request
+
+          base = "http://127.0.0.1:18001"
+          health = None
+
+          for attempt in range(60):
+              try:
+                  with urllib.request.urlopen(
+                      base + "/health", timeout=5
+                  ) as response:
+                      health = json.load(response)
+                  break
+              except (OSError, ValueError):
+                  time.sleep(2)
+
+          assert health == {"status": "ok"}, (
+              f"API did not become healthy: {health}"
+          )
+
+          with urllib.request.urlopen(
+              base + "/model-info", timeout=10
+          ) as response:
+              info = json.load(response)
+
+          assert info["model_name"] == "ScientificClaimVerifier"
+          assert info["model_version"] == "4"
+          assert info["load_status"] == "unloaded"
+
+          # The model has not been loaded; readiness must not
+          # incorrectly report that inference is available.
+          try:
+              urllib.request.urlopen(base + "/ready", timeout=10)
+              raise AssertionError("Unloaded model reported ready")
+          except urllib.error.HTTPError as error:
+              assert error.code == 503, error.code
+
+          print("PASS: API health")
+          print("PASS: MLflow V4 configuration")
+          print("PASS: Unloaded model readiness check")
+          PY
+
+      - name: Print container logs
+        if: always()
+        run: |
+          docker logs scientific-verifier-ci 2>&1 || true
+
+      - name: Stop test container
+        if: always()
+        run: |
+          docker rm -f scientific-verifier-ci 2>/dev/null || true
+
+  publish-image:
+    name: Publish Docker image to GHCR
+    needs: test-and-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/deliverable-2'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set image name
+        run: |
+          echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:dev
+            ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}

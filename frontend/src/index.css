@@ -1,0 +1,12 @@
+﻿html {
+  background: #090f1b;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+
+#root {
+  min-height: 100vh;
+}

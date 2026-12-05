@@ -1,0 +1,54 @@
+services:
+  postgres:
+    restart: unless-stopped
+
+  db-init:
+    image: postgres:16-alpine
+    restart: "no"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER_required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD_required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB_required}
+    volumes:
+      - ./database/schema.sql:/schema.sql:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command: >
+      PGPASSWORD="$$POSTGRES_PASSWORD" psql
+      -h postgres
+      -U "$$POSTGRES_USER"
+      -d "$$POSTGRES_DB"
+      -v ON_ERROR_STOP=1
+      -f /schema.sql
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  verifier-api:
+    image: ghcr.io/nihaal237/multi-agent-scientific-claim-verification:dev
+    environment:
+      HISTORY_READ_ENABLED: "false"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+
+  verifier-react:
+    image: ghcr.io/nihaal237/multi-agent-scientific-claim-verification-react:dev
+    ports: !override
+      - "127.0.0.1:8080:8080"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deployment/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - verifier-react
+
+volumes:
+  caddy_data:
+  caddy_config:
