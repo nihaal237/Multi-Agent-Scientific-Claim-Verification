@@ -1,4 +1,4 @@
-# Multi-Agent Scientific Claim Verification
+﻿# Multi-Agent Scientific Claim Verification
 
 An MLOps-based scientific claim verification system that retrieves relevant research papers using keyword-based, semantic, and hybrid retrieval techniques.
 
@@ -467,72 +467,124 @@ Multi-Agent-Scientific-Claim-Verification/
 
 ---
 
-## 9. Planned Multi-Agent Architecture
+## 9. Implemented Verification Architecture
 
-The next development stage will implement five agents using LangGraph.
+VeriSci is an end-to-end scientific claim verification application built around a registered MLflow inference pipeline.
 
-| Agent | Purpose |
-|-------|---------|
-| Claim Analyzer Agent | Identifies the important parts of a scientific claim |
-| Retrieval Agent | Finds relevant research papers using hybrid retrieval |
-| Evidence Agent | Extracts evidence sentences from retrieved papers |
-| Verification Agent | Determines whether evidence supports or contradicts the claim |
-| Report Agent | Generates a final verdict with explanations and citations |
+The system uses LangGraph orchestration, hybrid BM25 and dense retrieval, evidence reranking, a scientific NLI classifier, and evidence-based verdict aggregation.
 
-The verification system will use a pretrained NLI model and a hosted instruction LLM.
+The inference workflow produces:
 
-The system will be evaluated using SciFact's annotated evidence sentences and SUPPORT/CONTRADICT labels.
+- A SUPPORT, CONTRADICT, or INSUFFICIENT EVIDENCE verdict.
+- Ranked scientific evidence with source paper identifiers.
+- Weighted vote agreement as the confidence measure.
+- A structured verification report containing the verdict, evidence, latency, and model metadata.
 
----
+The confidence value represents evidence-vote agreement, not a calibrated probability of correctness.
 
-## 10. Planned MLOps Components
-
-The project will integrate:
-
-- **LangGraph:** Multi-agent orchestration.
-- **MLflow:** Remote experiment tracking, evaluation metrics, and model registry.
-- **Langfuse:** Agent traces, tool calls, and token usage.
-- **GitHub Actions:** CI/CD automation.
-- **Docker + Docker Compose:** Application containerization.
-- **AWS EC2 + S3:** Cloud deployment and artifact storage.
-- **FastAPI:** Backend API.
-- **React:** User interface.
-
-Docker, frontend development, cloud deployment, and monitoring will be addressed afterwards.
+The deployed system uses the registered `ScientificClaimVerifier` Version 4 artifact from DagsHub MLflow. Inference runs locally in the backend container without requiring a hosted LLM API.
 
 ---
 
+## 10. Deliverable 2: MLOps and Cloud Deployment
+
+### Live Application
+
+**VeriSci:** https://verisci-mlops-demo.duckdns.org/
+
+The application is deployed on an AWS EC2 Linux instance using Docker Compose and is accessible through HTTPS.
+
+### Deployment Architecture
+
+Browser (HTTPS)
+  -> Caddy reverse proxy
+  -> React / Nginx frontend
+  -> FastAPI verification service
+  -> MLflow ScientificClaimVerifier v4
+  -> Scientific evidence and verdict
+
+Supporting services:
+
+- **PostgreSQL:** Persistent verification records using a Docker volume.
+- **Prometheus:** FastAPI metrics collection.
+- **Grafana:** Provisioned monitoring dashboards.
+- **Langfuse Cloud:** Verification-summary traces and metadata.
+- **DagsHub MLflow:** Remote model registry and experiment tracking.
+- **GitHub Container Registry:** Prebuilt backend and frontend Docker images.
+
+### Container Deployment
+
+The project provides two Compose configurations:
+
+- `compose.yaml`: Local development deployment.
+- `compose.aws.yaml`: AWS deployment override with prebuilt GHCR images, PostgreSQL schema initialization, and HTTPS proxy configuration.
+
+From the repository root, configure a private `.env` file with the required DagsHub, PostgreSQL, Grafana, and optional Langfuse settings.
+
+Local deployment:
+
+```bash
+docker compose up -d --build
+```
+
+AWS deployment:
+
+```bash
+docker compose -f compose.yaml -f compose.aws.yaml up -d --no-build
+```
+
+The AWS configuration requires a host with Docker Engine and Docker Compose installed, suitable memory and storage, a DNS record pointing to the server, and inbound HTTPS access.
+
+The AWS hostname is configured in `deployment/Caddyfile`. Replace it with the intended deployment hostname when reproducing the setup.
+
+The initial model download requires network access and the appropriate remote MLflow credentials. Model artifacts and PostgreSQL data are retained in named Docker volumes.
+
+### CI/CD
+
+GitHub Actions provides automated backend testing, React build validation, Docker image builds, and publication to GitHub Container Registry.
+
+The deployment images are published through GitHub Actions. Deployment onto EC2 is currently performed manually using Docker Compose; automatic continuous deployment to EC2 is not implemented.
+
+### Security
+
+- Public application traffic uses HTTPS through Caddy.
+- The backend API, PostgreSQL, Grafana, and Prometheus are not directly exposed to the public internet.
+- Credentials are stored in an untracked `.env` file.
+- Public verification-history reading is disabled until authentication is implemented.
+- Grafana can be accessed through an SSH tunnel.
+
+---
 
 ## 11. Reproducibility, Status, and Known Limitations
 
-**Verified development status (13 November 2026):** Data ingestion, validation, preprocessing, local Qdrant indexing, three retrieval methods, and development-set retrieval evaluations are implemented. Validation passed with zero errors. The reported metrics are from the project handover; they have not been independently rerun in this README update.
+**Development status (5 December 2026):** Deliverable 1 research and evaluation components and Deliverable 2 application, containerization, CI, monitoring, and AWS deployment have been implemented.
 
-**Not yet implemented in this repository snapshot:** An end-to-end support/contradiction verifier, the five LangGraph agents, evidence-level and verdict-level evaluation, remote MLflow experiments and registry registration, a web interface, Docker, cloud deployment, CI/CD, and monitoring. The `src/agents/` directory is currently a placeholder. Installing packages such as FastAPI or MLflow does not mean those services are operational.
+The AWS deployment has been tested using a public React interface, FastAPI inference, a loaded MLflow Version 4 model, successful PostgreSQL inserts, Prometheus scraping, Grafana dashboards, and Langfuse tracing.
 
-**Reproducibility notes:**
+### Reproducibility
 
-- Run all commands from the repository root. `dvc repro` runs the declared seven stages; it does **not** yet reproduce a complete multi-agent verification workflow.
-- `python -m src.build_index` deletes and rebuilds `artifacts/index/qdrant`; use `dvc pull` when an existing index is available. Avoid concurrent access to the same local Qdrant directory.
-- The dataset download is protected by a fixed SHA-256 checksum; if the upstream `latest` archive changes, ingestion intentionally fails.
-- The provided `requirements.txt` is a large environment-specific pinned dependency export (including Windows-specific packages). Installation on other platforms may require a curated dependency file.
-- The SciFact test claims have no public evidence labels in this project, so the reported retrieval evaluation uses the annotated development subset.
-- The original assignment requires a baseline **and** an end-to-end main system, two remote MLflow runs, a registered artifact, and reproducible pipeline stages; these are not yet all satisfied.
+- The original DVC pipeline preserves the earlier data processing and retrieval evaluation stages.
+- The deployed verification service uses the registered MLflow Version 4 artifact.
+- The Docker image and model cache are separate: the container downloads the registered model when necessary and retains it in a persistent volume.
+- `database/schema.sql` is applied by the one-shot `db-init` service on AWS deployments.
+- `.env` credentials, SSH private keys, database volumes, and model caches must not be committed to Git.
 
-### Next implementation milestones
+### Known Limitations
 
-1. Add BM25 + pretrained NLI baseline with evidence sentence extraction and verdict metrics.
-2. Implement claim analyzer, retrieval, evidence, verification, and report agents with LangGraph.
-3. Add fixed-split end-to-end evaluations, including evidence F1, verdict Macro-F1, latency, and failure rates.
-4. Track reproducible runs on remote MLflow and register the relevant model or system artifact.
-5. Version agent prompts/configuration and evaluation outputs in DVC, then verify `dvc pull` and `dvc repro` from a clean clone.
-6. Subsequently implement FastAPI, React, Docker, AWS deployment, and observability.
+- Scientific verdicts depend on the evidence available in the indexed SciFact literature. General-knowledge claims outside that coverage can return insufficient evidence.
+- Weighted vote agreement is not a calibrated confidence probability.
+- Public verification-history browsing is disabled because it lacks per-user authentication.
+- The application currently runs on a single EC2 instance without load balancing or high availability.
+- The EC2 public IPv4 address can change after stopping and starting the instance. DuckDNS must be updated if this occurs.
+- GitHub Actions builds and publishes images but does not automatically deploy them to EC2.
+- The AWS deployment uses persistent EBS-backed Docker volumes, but independent database backups are not yet automated.
+- AWS Free Plan hosting depends on available promotional credits and account eligibility.
 
-### Credential safety
+### Credential Safety
 
-Keep DagsHub tokens, MLflow credentials, AWS keys, and `.env` files out of Git. Configure access using local environment variables or credential storage. Do not put usernames with passwords or tokens inside tracked `.dvc/config`, README examples, or committed URLs.
+Keep DagsHub tokens, Langfuse keys, PostgreSQL passwords, Grafana passwords, SSH keys, and AWS credentials outside version control. Use environment variables or an appropriate secret-management system.
 
 ---
-
 ## 12. References
 
 - SciFact: https://github.com/allenai/scifact
@@ -703,7 +755,8 @@ This establishes that the registered artifact can be loaded and used for inferen
 
 Version 4 is the release artifact for the completed improved Phase 1 implementation. Re-registration is necessary only if the model bundle or inference behavior changes.
 
-### Next Phase
+### Deliverable 2 Completion
 
-Deliverable 2 will build a deployable application around the verified pipeline, including FastAPI inference, Docker packaging, CI/CD, a user interface, monitoring, and deployment.
+Deliverable 2 has been implemented and merged into `main`. The FastAPI and React application is containerized, tested through GitHub Actions, and deployed on AWS EC2 with an HTTPS endpoint, PostgreSQL persistence, Prometheus/Grafana monitoring, and Langfuse tracing.
 
+Live application: https://verisci-mlops-demo.duckdns.org/
