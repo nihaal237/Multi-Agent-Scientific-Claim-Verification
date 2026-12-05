@@ -24,6 +24,7 @@ services:
         condition: service_healthy
 
   verifier-api:
+    restart: unless-stopped
     image: ghcr.io/nihaal237/multi-agent-scientific-claim-verification:dev
     environment:
       HISTORY_READ_ENABLED: "false"
