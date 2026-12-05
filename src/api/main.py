@@ -1,9 +1,15 @@
-﻿"""FastAPI application for scientific claim verification."""
+"""FastAPI application for scientific claim verification."""
 
 import logging
 import time
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import Response
+from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
+from src.api.metrics import (
+    HTTP_REQUESTS, HTTP_LATENCY,
+    VERIFICATIONS, VERIFICATION_FAILURES,
+)
 from pydantic import BaseModel, Field, field_validator
 
 from src.api.model_service import (
@@ -20,6 +26,38 @@ app = FastAPI(
     description="Multi-agent scientific claim verification using MLflow",
     version="2.0.0",
 )
+
+
+@app.middleware("http")
+async def collect_request_metrics(request: Request, call_next):
+    start = time.perf_counter()
+    status_code = 500
+
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+    finally:
+        if request.url.path != "/metrics":
+            route = request.scope.get("route")
+            route_name = getattr(route, "path", "unmatched")
+            method = request.method
+
+            HTTP_REQUESTS.labels(
+                method, route_name, str(status_code)
+            ).inc()
+
+            HTTP_LATENCY.labels(
+                method, route_name
+            ).observe(time.perf_counter() - start)
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics():
+    return Response(
+        content=generate_latest(),
+        media_type=CONTENT_TYPE_LATEST,
+    )
 
 
 class VerifyRequest(BaseModel):
@@ -80,6 +118,7 @@ def verify(request: VerifyRequest):
     try:
         result = service.verify(request.claim)
     except Exception:
+        VERIFICATION_FAILURES.inc()
         # Do not expose MLflow credentials, remote URLs containing
         # secrets, filesystem paths, or internal stack traces to clients.
         logger.exception("Scientific claim verification failed")
@@ -87,6 +126,10 @@ def verify(request: VerifyRequest):
             status_code=503,
             detail="Verification service is currently unavailable",
         )
+
+    VERIFICATIONS.labels(
+        verdict=str(result["verdict"])
+    ).inc()
 
     result["latency_seconds"] = round(
         time.perf_counter() - start, 3
