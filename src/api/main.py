@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.responses import Response
 from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
 from src.api import history_store
+from src.api.tracing import trace_verification
 from src.api.metrics import (
     HTTP_REQUESTS, HTTP_LATENCY,
     VERIFICATIONS, VERIFICATION_FAILURES,
@@ -190,5 +191,7 @@ def verify(request: VerifyRequest):
             history_store.save_verification(payload)
         except Exception:
             logger.exception("Could not save verification history")
+
+    trace_verification(payload)
 
     return response
