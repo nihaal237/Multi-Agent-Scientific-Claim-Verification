@@ -1,5 +1,6 @@
-﻿import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "./App.css";
+import HistoryPanel from "./HistoryPanel.jsx";
 
 const STEPS = [
   ["01", "Analyze", "Interpret the claim"],
@@ -26,6 +27,8 @@ function App() {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("evidence");
+  const [view, setView] = useState("verify");
+  const [savedRecordId, setSavedRecordId] = useState(null);
 
   useEffect(() => {
     fetch("/claims.json")
@@ -104,6 +107,7 @@ function App() {
     setError("");
     setResult(null);
     setSubmittedClaim(claim);
+    setSavedRecordId(null);
     setTab("evidence");
 
     const controller = new AbortController();
@@ -175,7 +179,22 @@ function App() {
           </div>
         </div>
 
-        <div className="sidebar-item active">◈ &nbsp; Verification Workspace</div>
+        <nav className="sidebar-nav" aria-label="Workspace navigation">
+          <button
+            type="button"
+            className={`sidebar-item ${view === "verify" ? "active" : ""}`}
+            onClick={() => setView("verify")}
+          >
+            Verification Workspace
+          </button>
+          <button
+            type="button"
+            className={`sidebar-item ${view === "history" ? "active" : ""}`}
+            onClick={() => setView("history")}
+          >
+            Verification History
+          </button>
+        </nav>
 
         <div className="sidebar-section">
           <div className="eyebrow">SYSTEM STATUS</div>
@@ -229,7 +248,17 @@ function App() {
           </p>
         </div>
 
-        <section className="panel input-panel">
+        {view === "history" ? (
+          <HistoryPanel onOpen={(record) => {
+            setResult(record.result);
+            setSubmittedClaim(record.claim);
+            setSavedRecordId(record.id);
+            setTab("evidence");
+            setView("verify");
+          }} />
+        ) : (
+          <div>
+            <section className="panel input-panel">
           <div className="section-title">
             <h2>Verify a scientific claim</h2>
             <span>01 / RESEARCH INPUT</span>
@@ -338,6 +367,12 @@ function App() {
               <h2>Verification outcome</h2>
               <span>MODEL ASSESSMENT</span>
             </div>
+
+            {savedRecordId && (
+              <div className="notice-saved">
+                Viewing saved verification: {savedRecordId}
+              </div>
+            )}
 
             <div className={`verdict-card ${verdictStyle}`}>
               <div className="eyebrow">SCIENTIFIC VERDICT · {verdict || "UNKNOWN"}</div>
@@ -480,6 +515,9 @@ function App() {
             <button className="download-button" onClick={downloadResult}>
               ↓ Download Verification Report
             </button>
+          </div>
+        )}
+
           </div>
         )}
 

@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont,
     "Segoe UI", sans-serif;
   color: #eaf1f8;
@@ -435,4 +435,85 @@ footer {
   .form-footer { flex-direction: column; align-items: stretch; }
   .tabs { flex-wrap: wrap; }
   .hero h1 { letter-spacing: -1.5px; }
+}
+
+
+.sidebar-nav { display: grid; gap: 8px; }
+.sidebar-nav .sidebar-item {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.sidebar-nav .sidebar-item.active { background: #14353c; }
+
+.history-toolbar {
+  display: flex;
+  gap: 12px;
+  margin: 22px 0;
+}
+.history-toolbar select {
+  flex: 1;
+  padding: 12px;
+  background: #0b1726;
+  color: #e8f1fa;
+  border: 1px solid #35475b;
+  border-radius: 8px;
+}
+.history-toolbar button,
+.history-record-bottom button {
+  padding: 11px 15px;
+  background: #153b3e;
+  color: #a3f4e6;
+  border: 1px solid #347e77;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.history-list { display: grid; gap: 14px; }
+.history-record {
+  padding: 20px;
+  background: #102033;
+  border: 1px solid #2c4053;
+  border-radius: 12px;
+}
+.history-record-top,
+.history-record-bottom {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  align-items: center;
+}
+.history-record p { color: #d7e4f0; line-height: 1.7; }
+.history-record-bottom {
+  border-top: 1px solid #293c50;
+  padding-top: 14px;
+  color: #97adc2;
+  font-size: 12px;
+}
+.history-verdict {
+  padding: 7px 10px;
+  background: #4b3b22;
+  color: #f3c97f;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+}
+.history-verdict.support { background: #193c30; color: #78e1b2; }
+.history-verdict.contradict { background: #482435; color: #ff9ab7; }
+.history-empty { padding: 25px 0; color: #99aec4; }
+.notice-saved {
+  margin-bottom: 15px;
+  padding: 13px;
+  border: 1px solid #2b756d;
+  border-radius: 9px;
+  background: #14332f;
+  color: #a6eedc;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 650px) {
+  .history-toolbar, .history-record-top, .history-record-bottom {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
